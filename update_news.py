@@ -1,7 +1,10 @@
 import feedparser
 import json
+import socket
 
-# Daftar 9 Media SMSI Dompu
+# === PENTING: Batasi waktu tunggu koneksi maks 15 detik (CEGAH HANG) ===
+socket.setdefaulttimeout(15)
+
 feeds = [
     {"name": "Koran Pagi Dompu", "url": "https://koranpagidompu.id/feed/"},
     {"name": "KMBALI1", "url": "https://kmbali1.com/feed/"},
@@ -18,12 +21,14 @@ all_news = []
 for feed_info in feeds:
     try:
         feed = feedparser.parse(feed_info["url"])
-        for entry in feed.entries[:15]: # Ambil 15 berita terbaru per media
+        # Jika feed kosong/rusak, skip ke media berikutnya
+        if not feed.entries:
+            print(f"[SKIP] {feed_info['name']}: tidak ada entri (timeout/feed mati)")
+            continue
+        for entry in feed.entries[:15]:
             date_str = entry.get("published", entry.get("updated", ""))
             summary = entry.get("summary", entry.get("description", ""))
-            # Bersihkan tag HTML dari ringkasan
-            clean_summary = summary.replace('<p>', '').replace('</p>', '').replace('<br>', ' ')[:150] + "..."
-            
+            clean_summary = summary.replace('<p>', '').replace('</p>', '').replace('<br>', ' ').replace('&nbsp;', ' ')[:150] + "..."
             all_news.append({
                 "title": entry.title,
                 "link": entry.link,
@@ -31,13 +36,12 @@ for feed_info in feeds:
                 "date": date_str,
                 "summary": clean_summary
             })
+        print(f"[OK] {feed_info['name']}: {len(feed.entries[:15])} berita")
     except Exception as e:
-        print(f"Error fetching {feed_info['name']}: {e}")
+        print(f"[ERROR] {feed_info['name']}: {e}")
 
-# Urutkan dari yang terbaru
 all_news.sort(key=lambda x: x["date"], reverse=True)
 
-# Simpan ke file JSON
 with open("news.json", "w", encoding="utf-8") as f:
     json.dump(all_news, f, indent=4, ensure_ascii=False)
-print("news.json berhasil diperbarui!")
+print(f"\nSELESAI! Total {len(all_news)} berita tersimpan ke news.json")
