@@ -2,7 +2,7 @@ import feedparser
 import json
 import socket
 import re
-from urllib.parse import urlparse, urljoin
+from urllib.parse import urlparse
 
 socket.setdefaulttimeout(40)
 
@@ -21,38 +21,53 @@ feeds = [
 ]
 
 def extract_image(entry, feed_url):
-    """Extract gambar pertama dari entry RSS dan validasi URL"""
+    """Extract gambar dengan multiple fallback"""
     image_url = ''
     
-    # Coba media_content
+    # 1. Coba media_content (WordPress Jetpack, dll)
     if hasattr(entry, 'media_content') and entry.media_content:
         for m in entry.media_content:
-            if m.get('url') and 'image' in m.get('type', ''):
-                image_url = m['url']
+            url = m.get('url', '')
+            if url and ('image' in m.get('type', '') or url.endswith(('.jpg', '.jpeg', '.png', '.webp', '.gif'))):
+                image_url = url
                 break
     
-    # Coba media_thumbnail
+    # 2. Coba media_thumbnail
     if not image_url and hasattr(entry, 'media_thumbnail') and entry.media_thumbnail:
         image_url = entry.media_thumbnail[0].get('url', '')
     
-    # Coba enclosure
+    # 3. Coba enclosure
     if not image_url and hasattr(entry, 'enclosures') and entry.enclosures:
         for e in entry.enclosures:
-            if 'image' in e.get('type', ''):
-                image_url = e.get('href', '')
+            url = e.get('href', '') or e.get('url', '')
+            if url and 'image' in e.get('type', ''):
+                image_url = url
                 break
     
-    # Coba parse dari content/description
+    # 4. Coba parse dari content field (WordPress content:encoded)
     if not image_url:
-        content = entry.get('content', [{}])[0].get('value', '') if hasattr(entry, 'content') and entry.content else ''
+        content = ''
+        if hasattr(entry, 'content') and entry.content:
+            content = entry.content[0].get('value', '')
         if not content:
             content = entry.get('summary', '') or entry.get('description', '') or ''
+        
+        # Regex lebih agresif: cari img tag dengan src
         img_match = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', content)
         if img_match:
             image_url = img_match.group(1)
+        
+        # Fallback: cari URL gambar di dalam href yang mengarah ke file gambar
+        if not image_url:
+            href_match = re.search(r'href=["\']([^"\']+\.(?:jpg|jpeg|png|webp|gif))["\']', content, re.IGNORECASE)
+            if href_match:
+                image_url = href_match.group(1)
     
-    # Validasi dan fix URL
+    # 5. Validasi dan fix URL
     if image_url:
+        # Hapus query string yang aneh (tracking)
+        image_url = re.split(r'\?utm_', image_url)[0]
+        
         # Jika relative path, gabungkan dengan domain feed
         if image_url.startswith('/'):
             parsed = urlparse(feed_url)
@@ -64,11 +79,10 @@ def extract_image(entry, feed_url):
     return image_url
 
 def extract_category(entry):
-    """Extract kategori pertama dari entry"""
     if hasattr(entry, 'tags') and entry.tags:
         for tag in entry.tags:
             term = tag.get('term', '').strip()
-            if term and term.lower() not in ['uncategorized', 'tanpa kategori']:
+            if term and term.lower() not in ['uncategorized', 'tanpa kategori', '']:
                 return term
     return 'Umum'
 
@@ -112,5 +126,6 @@ with open("news.json", "w", encoding="utf-8") as fp:
 print("\n" + "="*55)
 print(f"TOTAL BERITA: {len(all_news)}")
 print(f"DENGAN GAMBAR: {sum(1 for n in all_news if n['image'])}")
+print(f"TANPA GAMBAR: {sum(1 for n in all_news if not n['image'])}")
 print(f"GAGAL ({len(gagal)}): {', '.join(gagal) if gagal else 'TIDAK ADA'}")
 print("="*55)
