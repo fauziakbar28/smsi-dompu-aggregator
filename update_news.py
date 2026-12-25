@@ -1,6 +1,7 @@
 import feedparser
 import json
 import socket
+import re
 
 socket.setdefaulttimeout(40)
 
@@ -10,15 +11,46 @@ feeds = [
     {"name": "Koran Pagi Dompu",    "urls": ["https://koranpagidompu.id/feed/", "https://www.koranpagidompu.id/feed/", "https://koranpagidompu.id/feeds/posts/default?alt=rss"]},
     {"name": "KMBALI1",             "urls": ["https://kmbali1.com/feed/", "https://www.kmbali1.com/feed/", "https://kmbali1.com/feeds/posts/default?alt=rss"]},
     {"name": "Tambora Press",       "urls": ["https://tamborapress.com/feed/", "https://www.tamborapress.com/feed/", "https://tamborapress.com/feeds/posts/default?alt=rss"]},
-    # === PERUBAHAN: www diprioritaskan untuk Kabar Dompu & Suara Semesta ===
-    {"name": "Kabar Dompu",         "urls": ["https://www.kabardompu.com/feed/", "https://www.kabardompu.com/feeds/posts/default?alt=rss", "https://kabardompu.com/feed/", "https://kabardompu.com/rss/"]},
+    {"name": "Kabar Dompu",         "urls": ["https://www.kabardompu.com/feeds/posts/default?alt=rss", "https://www.kabardompu.com/feed/", "https://kabardompu.com/feed/", "https://kabardompu.com/rss/"]},
     {"name": "Voice Muslim",        "urls": ["https://voicemuslim.com/feed/", "https://www.voicemuslim.com/feed/", "https://voicemuslim.com/feeds/posts/default?alt=rss"]},
-    {"name": "Suara Semesta",       "urls": ["https://www.suarasemesta.com/feed/", "https://www.suarasemesta.com/feeds/posts/default?alt=rss", "https://suarasemesta.com/feed/", "https://suarasemesta.com/rss/"]},
-    # =========================================================
+    {"name": "Suara Semesta",       "urls": ["https://www.suarasemesta.com/feeds/posts/default?alt=rss", "https://www.suarasemesta.com/feed/", "https://suarasemesta.com/feed/", "https://suarasemesta.com/rss/"]},
     {"name": "Info Bima",           "urls": ["https://infobima.com/feeds/posts/default?alt=rss", "https://www.infobima.com/feeds/posts/default?alt=rss", "https://infobima.com/feed/"]},
     {"name": "Media Ruang Publik",  "urls": ["https://mediaruangpublik.com/feeds/posts/default?alt=rss", "https://www.mediaruangpublik.com/feeds/posts/default?alt=rss", "https://mediaruangpublik.com/feed/"]},
     {"name": "Koran Prioritas",     "urls": ["https://koran-prioritas.com/feed/", "https://www.koran-prioritas.com/feed/", "https://koran-prioritas.com/feeds/posts/default?alt=rss", "https://koran-prioritas.com/rss/"]},
 ]
+
+def extract_image(entry):
+    """Extract gambar pertama dari entry RSS"""
+    # Coba media_content
+    if hasattr(entry, 'media_content') and entry.media_content:
+        for m in entry.media_content:
+            if m.get('url') and 'image' in m.get('type', ''):
+                return m['url']
+    # Coba media_thumbnail
+    if hasattr(entry, 'media_thumbnail') and entry.media_thumbnail:
+        return entry.media_thumbnail[0].get('url', '')
+    # Coba enclosure
+    if hasattr(entry, 'enclosures') and entry.enclosures:
+        for e in entry.enclosures:
+            if 'image' in e.get('type', ''):
+                return e.get('href', '')
+    # Coba parse dari content/description
+    content = entry.get('content', [{}])[0].get('value', '') if hasattr(entry, 'content') and entry.content else ''
+    if not content:
+        content = entry.get('summary', '') or entry.get('description', '') or ''
+    img_match = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', content)
+    if img_match:
+        return img_match.group(1)
+    return ''
+
+def extract_category(entry):
+    """Extract kategori pertama dari entry"""
+    if hasattr(entry, 'tags') and entry.tags:
+        for tag in entry.tags:
+            term = tag.get('term', '').strip()
+            if term and term.lower() not in ['uncategorized', 'tanpa kategori']:
+                return term
+    return 'Umum'
 
 all_news = []
 gagal = []
@@ -30,16 +62,20 @@ for f in feeds:
             feed = feedparser.parse(url, agent=UA)
             if feed.entries:
                 print(f"[OK] {f['name']}  <-  {url}  ({len(feed.entries)} entri)")
-                for e in feed.entries[:12]:
+                for e in feed.entries[:15]:
                     summary = (e.get("summary", e.get("description", ""))
                                .replace("<p>", "").replace("</p>", "").replace("<br>", " ")
-                               .replace("&nbsp;", " ").strip())[:150]
+                               .replace("&nbsp;", " ").strip())[:180]
+                    image = extract_image(e)
+                    category = extract_category(e)
                     all_news.append({
                         "title": e.title,
                         "link": e.link,
                         "source": f["name"],
                         "date": e.get("published", e.get("updated", "")),
-                        "summary": summary + "..."
+                        "summary": summary + "...",
+                        "image": image,
+                        "category": category
                     })
                 ok = True
                 break
@@ -55,5 +91,6 @@ with open("news.json", "w", encoding="utf-8") as fp:
 
 print("\n" + "="*55)
 print(f"TOTAL BERITA: {len(all_news)}")
+print(f"DENGAN GAMBAR: {sum(1 for n in all_news if n['image'])}")
 print(f"GAGAL ({len(gagal)}): {', '.join(gagal) if gagal else 'TIDAK ADA'}")
 print("="*55)
