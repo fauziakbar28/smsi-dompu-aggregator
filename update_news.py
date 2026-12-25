@@ -2,6 +2,7 @@ import feedparser
 import json
 import socket
 import re
+from urllib.parse import urlparse, urljoin
 
 socket.setdefaulttimeout(40)
 
@@ -19,29 +20,48 @@ feeds = [
     {"name": "Koran Prioritas",     "urls": ["https://koran-prioritas.com/feed/", "https://www.koran-prioritas.com/feed/", "https://koran-prioritas.com/feeds/posts/default?alt=rss", "https://koran-prioritas.com/rss/"]},
 ]
 
-def extract_image(entry):
-    """Extract gambar pertama dari entry RSS"""
+def extract_image(entry, feed_url):
+    """Extract gambar pertama dari entry RSS dan validasi URL"""
+    image_url = ''
+    
     # Coba media_content
     if hasattr(entry, 'media_content') and entry.media_content:
         for m in entry.media_content:
             if m.get('url') and 'image' in m.get('type', ''):
-                return m['url']
+                image_url = m['url']
+                break
+    
     # Coba media_thumbnail
-    if hasattr(entry, 'media_thumbnail') and entry.media_thumbnail:
-        return entry.media_thumbnail[0].get('url', '')
+    if not image_url and hasattr(entry, 'media_thumbnail') and entry.media_thumbnail:
+        image_url = entry.media_thumbnail[0].get('url', '')
+    
     # Coba enclosure
-    if hasattr(entry, 'enclosures') and entry.enclosures:
+    if not image_url and hasattr(entry, 'enclosures') and entry.enclosures:
         for e in entry.enclosures:
             if 'image' in e.get('type', ''):
-                return e.get('href', '')
+                image_url = e.get('href', '')
+                break
+    
     # Coba parse dari content/description
-    content = entry.get('content', [{}])[0].get('value', '') if hasattr(entry, 'content') and entry.content else ''
-    if not content:
-        content = entry.get('summary', '') or entry.get('description', '') or ''
-    img_match = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', content)
-    if img_match:
-        return img_match.group(1)
-    return ''
+    if not image_url:
+        content = entry.get('content', [{}])[0].get('value', '') if hasattr(entry, 'content') and entry.content else ''
+        if not content:
+            content = entry.get('summary', '') or entry.get('description', '') or ''
+        img_match = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', content)
+        if img_match:
+            image_url = img_match.group(1)
+    
+    # Validasi dan fix URL
+    if image_url:
+        # Jika relative path, gabungkan dengan domain feed
+        if image_url.startswith('/'):
+            parsed = urlparse(feed_url)
+            image_url = f"{parsed.scheme}://{parsed.netloc}{image_url}"
+        # Jika tidak ada protocol, tambahkan https://
+        elif not image_url.startswith('http'):
+            image_url = 'https://' + image_url
+    
+    return image_url
 
 def extract_category(entry):
     """Extract kategori pertama dari entry"""
@@ -66,7 +86,7 @@ for f in feeds:
                     summary = (e.get("summary", e.get("description", ""))
                                .replace("<p>", "").replace("</p>", "").replace("<br>", " ")
                                .replace("&nbsp;", " ").strip())[:180]
-                    image = extract_image(e)
+                    image = extract_image(e, url)
                     category = extract_category(e)
                     all_news.append({
                         "title": e.title,
