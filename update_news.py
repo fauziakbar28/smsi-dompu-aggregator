@@ -9,12 +9,12 @@ feeds = [
     {"name": "Koran Pagi Dompu", "url": "https://koranpagidompu.id/feed/"},
     {"name": "KMBALI1", "url": "https://kmbali1.com/feed/"},
     {"name": "Tambora Press", "url": "https://tamborapress.com/feed/"},
-    {"name": "Kabar Dompu", "url": "https://kabardompu.com/feed/"},
+    {"name": "Kabar Dompu", "url": "https://www.kabardompu.com/feed/"},
     {"name": "Voice Muslim", "url": "https://voicemuslim.com/feed/"},
-    {"name": "Suara Semesta", "url": "https://suarasemesta.com/feed/"},
-    {"name": "Info Bima", "url": "https://infobima.com/feed/"},
-    {"name": "Media Ruang Publik", "url": "https://mediaruangpublik.com/feed/"},
-    {"name": "Koran Prioritas", "url": "https://koran-prioritas.com/feed/"}
+    {"name": "Suara Semesta", "url": "https://www.suarasemesta.com/feed/"},
+    {"name": "Info Bima", "url": "https://www.infobima.com/feed/"},
+    {"name": "Media Ruang Publik", "url": "https://www.mediaruangpublik.com/feed/"},
+    {"name": "Koran Prioritas", "url": "https://www.koran-prioritas.com/feed/"}
 ]
 
 all_news = []
